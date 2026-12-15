@@ -198,9 +198,7 @@ class FabricRunnerAdapter(
             pipelineKey = pipelineKeyOf(packageDigest),
             displayName = displayNameOf(req.runId),
             parameters = RunParameters.EMPTY,
-            correlation = null,
-            packageDigest = packageDigest,
-            studioRunId = req.runId.value,
+            correlation = req.runId.value,
         )
 
         return try {
@@ -386,26 +384,6 @@ class FabricRunnerAdapter(
             FabricSubmissionResult.Refused(
                 "unsupported version: client=${reason.found}, server=${reason.supported}",
             )
-        // SFW-H2.2: the three package-side refusals on the StartRun
-        // reply when packageDigest is set. Each carries data the
-        // generic Conflict arm cannot, and a Studio caller benefits
-        // from seeing it (e.g. for splitting the bundle on
-        // PackageTooLarge). The Studio-side rendering is a
-        // human-readable reason; the structured fields would be a
-        // future refinement if a UI ever wants them.
-        is Rejection.PackageTooLarge ->
-            FabricSubmissionResult.Refused(
-                "package too large: ${reason.sizeBytes} bytes > ${reason.maxBytes} max",
-            )
-        is Rejection.PackageDigestMismatch ->
-            FabricSubmissionResult.Refused(
-                "package digest mismatch: declared=${reason.declared}, actual=${reason.actual}",
-            )
-        is Rejection.AlreadyExistsWithDifferentBytes ->
-            FabricSubmissionResult.Refused(
-                "package exists with different bytes: requested=${reason.packageDigest}, " +
-                    "stored=${reason.existingDigestOfBytes}",
-            )
     }
 
     /**
@@ -440,22 +418,6 @@ class FabricRunnerAdapter(
         is Rejection.UnsupportedVersion ->
             FabricCancellationResult.Refused(
                 "unsupported version: client=${reason.found}, server=${reason.supported}",
-            )
-        // The three H2.2 package-side refusals never reach a cancel
-        // (cancel takes a runId, not a packageDigest), but the when
-        // expression must be exhaustive over the closed Rejection
-        // family. Map them to a generic Refused; if a future
-        // protocol version makes one reachable on cancel, the
-        // mapping can be refined.
-        is Rejection.PackageTooLarge ->
-            FabricCancellationResult.Refused(
-                "package too large on cancel (unexpected): ${reason.sizeBytes} bytes",
-            )
-        is Rejection.PackageDigestMismatch ->
-            FabricCancellationResult.Refused("package digest mismatch on cancel (unexpected)")
-        is Rejection.AlreadyExistsWithDifferentBytes ->
-            FabricCancellationResult.Refused(
-                "package exists with different bytes on cancel (unexpected)",
             )
     }
 }

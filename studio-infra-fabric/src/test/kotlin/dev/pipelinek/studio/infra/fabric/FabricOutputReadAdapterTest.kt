@@ -58,10 +58,10 @@ class FabricOutputReadAdapterTest {
             console = console,
             fromByteOffset = 0L,
             nextByteOffset = 13L,
-            text = "resolved-from-page",
+            bytes = "resolved-from-page".toByteArray(),
             atEndOfStream = false,
         )
-        val fake = FakeConsoleSource().apply { readAnswer = ConsoleReadResult.Page(page) }
+        val fake = FakeConsoleSource().apply { readAnswer = ConsoleReadResult.Page(page, complete = false) }
         val adapter = FabricOutputReadAdapter(fake, bindingWith())
 
         val result = adapter.read(studioRunId, console, fromByteOffset = 0L, maxBytes = 4096)
@@ -88,10 +88,10 @@ class FabricOutputReadAdapterTest {
             console = console,
             fromByteOffset = 42L,
             nextByteOffset = 42L,
-            text = "",
+            bytes = ByteArray(0),
             atEndOfStream = true,
         )
-        val fake = FakeConsoleSource().apply { readAnswer = ConsoleReadResult.Page(page) }
+        val fake = FakeConsoleSource().apply { readAnswer = ConsoleReadResult.Page(page, complete = true) }
         val adapter = FabricOutputReadAdapter(fake, bindingWith())
 
         val result = adapter.read(studioRunId, console, fromByteOffset = 42L, maxBytes = 4096)
