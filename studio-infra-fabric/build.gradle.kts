@@ -20,7 +20,7 @@
 //
 // Studio and Fabric are sibling repositories. A composite build
 // (`includeBuild("../PipelinekFabric")` in Studio's settings.gradle.kts)
-// lets `:studio-infra-fabric` resolve `io.jenkins.pipelinek.fabric:run-control`
+// lets `:studio-infra-fabric` resolve `dev.rubentxu.pipelinek.fabric:run-control`
 // without a publish step. The cost is that the iteration cycle re-evaluates
 // Fabric's gradle scripts on every change; the win is that there is no
 // "I forgot to republish" failure mode.
@@ -82,9 +82,9 @@ dependencies {
     // contracts are published to Maven
     // Central by the sibling repo and
     // resolved from there.
-    implementation("io.jenkins.pipelinek.fabric:run-control:${libs.versions.fabric.get()}")
-    implementation("io.jenkins.pipelinek.fabric:model:${libs.versions.fabric.get()}")
-    implementation("io.jenkins.pipelinek.fabric:observation:${libs.versions.fabric.get()}")
+    implementation("dev.rubentxu.pipelinek.fabric:run-control:${libs.versions.fabric.get()}")
+    implementation("dev.rubentxu.pipelinek.fabric:model:${libs.versions.fabric.get()}")
+    implementation("dev.rubentxu.pipelinek.fabric:observation:${libs.versions.fabric.get()}")
 
     testImplementation(libs.bundles.junit5)
     testImplementation(libs.kotlin.test)

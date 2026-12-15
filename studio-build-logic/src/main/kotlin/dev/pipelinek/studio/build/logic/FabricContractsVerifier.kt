@@ -52,7 +52,7 @@ val FABRIC_CONTRACT_MODULES: List<String> = listOf(
 /**
  * The Maven coordinates shared by all 6 contract modules.
  */
-const val FABRIC_GROUP: String = "io.jenkins.pipelinek.fabric"
+const val FABRIC_GROUP: String = "dev.rubentxu.pipelinek.fabric"
 
 /**
  * Resolves the local Maven repo root. Honours `MAVEN_REPO` env var

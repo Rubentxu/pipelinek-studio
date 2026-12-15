@@ -33,7 +33,7 @@ dependencyResolutionManagement {
         gradlePluginPortal()
         // Fabric contracts resolve from Maven Central: the sibling
         // PipelinekFabric repo publishes them there as
-        // io.jenkins.pipelinek.fabric coordinates, so a clean build
+        // dev.rubentxu.pipelinek.fabric coordinates, so a clean build
         // needs neither a sibling checkout nor a populated local
         // repository to compile this tree.
     }

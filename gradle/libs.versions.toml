@@ -12,7 +12,7 @@ cliKt = "5.0.0"
 detekt = "1.23.8"
 pipelinek = "0.48.0-rc1"
 # Fabric contracts — published to Maven Central by the PipelinekFabric
-# sibling repo as io.jenkins.pipelinek.fabric coordinates and resolved from
+# sibling repo as dev.rubentxu.pipelinek.fabric coordinates and resolved from
 # the central repository like every other dependency.
 fabric = "0.9.0"
 
