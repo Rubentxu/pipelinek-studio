@@ -3,7 +3,8 @@
 //   - MCP is a THIN adapter that talks HTTP to the Studio backend; it does NOT
 //     reimplement business rules or hit SQLite directly.
 //   - Tools: studio.health, studio.create_experiment, studio.seal_snapshot,
-//     studio.start_run, studio.inspect_run, studio.list_events.
+//     studio.start_run, studio.inspect_run, studio.cancel_run,
+//     studio.list_events.
 //   - Resources: studio://version, studio://catalog/steps (paginated, E4.5).
 //   - Honest answer keys: real SDK_RUN_ID when admitted, REFUSED otherwise.
 //
@@ -167,6 +168,33 @@ async function callHttpJson(
 }
 
 /**
+ * Maps a POST /runs/{run_id}/cancel HTTP response onto the MCP tool
+ * result for `studio.cancel_run`, mirroring the HTTP outcome verbatim:
+ * an HTTP 200 acknowledgement is a tool success naming the run, and any
+ * refusal (409 RUN_TERMINAL for an already-finished run, 202
+ * CANCEL_UNKNOWN, 503 CANCEL_REFUSED) is a tool error carrying the
+ * same status and typed `code` the HTTP layer returned, so an MCP
+ * client sees exactly what an HTTP client sees. Exported so the
+ * parity contract is testable without a live backend.
+ */
+export function mapCancelRunHttpResult(runId: string, status: number, body: unknown): ToolResult {
+  // Only an HTTP 200 is a cancellation acknowledgement; every other
+  // status of this route (202 CANCEL_UNKNOWN, 409 RUN_TERMINAL, 503
+  // CANCEL_REFUSED) carries a typed refusal body and must surface as
+  // a tool error, not as an acceptance.
+  if (status === 200) {
+    return ok(
+      `HTTP ${status}: ${JSON.stringify({
+        run_id: runId,
+        acknowledged: true,
+        body: body ?? {},
+      })}`,
+    );
+  }
+  return err(`HTTP ${status}: ${JSON.stringify(body ?? {})}`);
+}
+
+/**
  * Local (in-memory) pagination over the step catalog. The current
  * implementation fetches the full /steps response once and slices
  * it for each call. The catalog size for a typical SDK is small
@@ -262,6 +290,20 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "studio.inspect_run",
       description: "Look up run state.",
+      inputSchema: {
+        type: "object",
+        properties: { run_id: { type: "string" } },
+        required: ["run_id"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "studio.cancel_run",
+      description:
+        "Request cancellation of a run via POST /runs/{run_id}/cancel. " +
+        "An accepted cancellation is acknowledged; cancelling an " +
+        "already-terminal run returns the typed RUN_TERMINAL conflict " +
+        "(HTTP 409) as a tool error, mirroring the HTTP route.",
       inputSchema: {
         type: "object",
         properties: { run_id: { type: "string" } },
@@ -412,6 +454,19 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
       }
       case "studio.inspect_run":
         return callHttp("GET", `/runs/${encodeURIComponent(requireString(a, "run_id"))}`);
+      case "studio.cancel_run": {
+        // Same service path as the HTTP cancel route: the MCP tool
+        // only forwards the id and maps the HTTP outcome (200
+        // acknowledged, 409 RUN_TERMINAL, 202 CANCEL_UNKNOWN, 503
+        // CANCEL_REFUSED) onto the tool result without re-deciding it.
+        const runId = requireString(a, "run_id");
+        const { status, body } = await callHttpJson(
+          "POST",
+          `/runs/${encodeURIComponent(runId)}/cancel`,
+          {},
+        );
+        return mapCancelRunHttpResult(runId, status, body);
+      }
       case "studio.list_events": {
         // Audit F-P1-MCP-5 (2026-10-10): the previous handler
         // forwarded `after` and `limit` verbatim. The schema

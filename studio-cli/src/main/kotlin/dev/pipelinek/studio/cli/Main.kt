@@ -248,6 +248,21 @@ private fun mainInner(args: Array<String>) {
             if (asJson) Json.encodeToString(mapOf("run_id" to runId, "status" to status))
             else "run $runId -> $status"
         }
+        "cancel-run" -> {
+            val runId = requireOption(args, "--run")
+            val (status, body) = runBlocking { client.cancelRun(runId) }
+            val text = if (asJson) Json.encodeToString(mapOf("run_id" to runId, "status" to status, "body" to body))
+            else "run $runId cancel -> HTTP $status: $body"
+            val code = cancelRunExitCode(status)
+            if (code != 0) {
+                // Print before exiting so the typed refusal body stays
+                // visible, then exit with the mapped code (distinct
+                // for the 409 RUN_TERMINAL conflict).
+                println(text)
+                kotlin.system.exitProcess(code)
+            }
+            text
+        }
         "steps" -> {
             val steps = runBlocking { client.listSteps() }
             (steps.firstOrNull()?.get("raw") ?: "{}") + "\n"
@@ -294,6 +309,19 @@ private fun mainInner(args: Array<String>) {
         }
     }
     println(output)
+}
+
+/**
+ * Exit-code mapping for `cancel-run`: an acknowledged cancellation
+ * (HTTP 200) succeeds with 0, the typed conflict on an already
+ * terminal run (HTTP 409 RUN_TERMINAL) exits with the distinct
+ * code 3, and every other refusal status exits 1. The refusal body
+ * is printed before exiting so the typed `code` stays visible.
+ */
+internal fun cancelRunExitCode(httpStatus: Int): Int = when (httpStatus) {
+    200 -> 0
+    409 -> 3
+    else -> 1
 }
 
 internal fun flagValue(args: Array<String>, key: String): String? {
@@ -381,6 +409,7 @@ Commands:
   snapshot --experiment <id> --source <s>   Seal a source snapshot
   run --experiment <id> --snapshot <id> --scenario <id>
   inspect --run <id>                       Read run status
+  cancel-run --run <id>                    Request run cancellation (409 RUN_TERMINAL exits 3)
   steps                                     List admitted Step plugin catalog (S2)
   version                                  Read /api/version
   backup --db <path> --dest <file>          Safe online backup of studio.db (S5 E5.2)

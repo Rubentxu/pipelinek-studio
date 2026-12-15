@@ -873,7 +873,9 @@ class StudioHttpModule(
             // the local SDK subprocess cancel and the remote Fabric cancel
             // via the H2.4 RuntimeBackendSelector. The wire response handles
             // the 4-arm CancelRunResult:
-            //  - CancelRequested + AlreadyTerminal -> 200 {acknowledged: true}
+            //  - CancelRequested -> 200 {acknowledged: true}
+            //  - AlreadyTerminal -> 409 RUN_TERMINAL (the run already
+            //    finished, so there is nothing left to cancel)
             //  - Unknown -> 202 CANCEL_UNKNOWN (the run was admitted but
             //    the binding-lookup missed, OR the run was admitted to a
             //    different server)
@@ -897,9 +899,16 @@ class StudioHttpModule(
                     profile = dev.pipelinek.studio.application.ports.ExecutionProfile.TrustedLocal,
                 )
                 when (val res = wiring.cancelRun().cancel(runId, syntheticRequest)) {
-                    dev.pipelinek.studio.application.ports.CancelRunResult.CancelRequested,
-                    is dev.pipelinek.studio.application.ports.CancelRunResult.AlreadyTerminal,
-                    -> call.respond(HttpStatusCode.OK, mapOf("acknowledged" to true))
+                    dev.pipelinek.studio.application.ports.CancelRunResult.CancelRequested ->
+                        call.respond(HttpStatusCode.OK, mapOf("acknowledged" to true))
+                    is dev.pipelinek.studio.application.ports.CancelRunResult.AlreadyTerminal ->
+                        call.respond(
+                            HttpStatusCode.Conflict,
+                            ErrorResponse(
+                                "RUN_TERMINAL",
+                                "run ${runId.value} is already terminal (${res.finalState}) and cannot be cancelled",
+                            ),
+                        )
                     is dev.pipelinek.studio.application.ports.CancelRunResult.Unknown ->
                         call.respond(HttpStatusCode.Accepted, ErrorResponse("CANCEL_UNKNOWN", res.reason))
                     is dev.pipelinek.studio.application.ports.CancelRunResult.Refused ->
