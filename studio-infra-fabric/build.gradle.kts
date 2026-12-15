@@ -78,13 +78,10 @@ dependencies {
     // H2.2c: :run-control + :model. H2.2c+1 adds :observation for
     // RunIndex + ProjectionSource + RunSummaryResult + FactReadResult.
     // The version is pinned in
-    // `gradle/libs.versions.toml` and
-    // matches the alpha.8 release of
-    // PipelinekFabric. The contracts
-    // are published to the local Maven
-    // repo (`~/.m2/repository`) by
-    // `./gradlew publishToMavenLocal`
-    // in the sibling repo.
+    // `gradle/libs.versions.toml`. The
+    // contracts are published to Maven
+    // Central by the sibling repo and
+    // resolved from there.
     implementation("io.jenkins.pipelinek.fabric:run-control:${libs.versions.fabric.get()}")
     implementation("io.jenkins.pipelinek.fabric:model:${libs.versions.fabric.get()}")
     implementation("io.jenkins.pipelinek.fabric:observation:${libs.versions.fabric.get()}")
@@ -102,28 +99,12 @@ dependencies {
     testImplementation(project(":studio-infra-storage"))
 }
 
-// R3 SFW H1 Phase A.2 Part 3: hook `publishFabricContractsLocal`
-// as a pre-step of compileKotlin. Without this hook, a developer
-// who deletes ~/.m2/repository (or pulls a branch that bumps
-// `libs.versions.fabric`) would see a confusing
-// `Could not find io.jenkins.pipelinek.fabric:run-control:.`
-// error at compile time. The hook makes
-// `publishFabricContractsLocal` a transitive dep of every
-// compileKotlin in this module — including the test compile.
-//
-// Why this module only (and not the whole build):
-// Only :studio-infra-fabric depends on Fabric contracts. The
-// other modules depend transitively, but Gradle resolves the
-// contracts from the local Maven repo at configuration time
-// for any module that depends on this one. Hooking just this
-// module is the surgical fix; the dep will already be in the
-// local repo by the time any other module compiles.
-tasks.named("compileKotlin") {
-    dependsOn(":publishFabricContractsLocal")
-}
-tasks.named("compileTestKotlin") {
-    dependsOn(":publishFabricContractsLocal")
-}
+// The Fabric contracts are published to Maven Central, so compilation
+// resolves them from the central repository. The
+// `publishFabricContractsLocal` task stays available as a manual step
+// for publishing the contracts into a local repository from a sibling
+// Fabric checkout, but no compile task depends on it: a clean build
+// never needs the sibling checkout or a populated local repository.
 
 // SFW F4 Post-Bump Part 16 — Maven publish for studio-infra-fabric.
 // Sibling to F4 Post-Bump Part 12 (:studio-infra-sdk) and Part 15

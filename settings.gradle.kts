@@ -31,27 +31,11 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         gradlePluginPortal()
-        // Fabric contracts (the only
-        // thing Studio imports from
-        // Fabric). The contracts are
-        // published as Maven artifacts
-        // by PipelinekFabric's
-        // `gradle/contracts-publish.gradle.kts`
-        // convention, into the local
-        // Maven repo.
-        //
-        // The order matters: `mavenLocal()`
-        // is checked first. If the
-        // contracts are not present
-        // locally (e.g. a fresh clone),
-        // the build fails with a clear
-        // "I forgot to publish" error
-        // — the trade-off documented in
-        // the previous composite-build
-        // section. To refresh: `cd
-        // ../PipelinekFabric && ./gradlew
-        // publishToMavenLocal`.
-        mavenLocal()
+        // Fabric contracts resolve from Maven Central: the sibling
+        // PipelinekFabric repo publishes them there as
+        // io.jenkins.pipelinek.fabric coordinates, so a clean build
+        // needs neither a sibling checkout nor a populated local
+        // repository to compile this tree.
     }
     // No proxy artifacts of PipelineK under test cycles; SDK pinned via libs.versions.toml.
 }
