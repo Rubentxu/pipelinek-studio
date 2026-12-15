@@ -21,8 +21,15 @@ SHA does not match. See "How the lockfile is enforced" below.
 | Studio version | SDK version | SDK SHA-256 (canonical jar) | Status |
 |----------------|-------------|----------------------------|--------|
 | v0.1.0-alpha.1 | 0.48.0-rc1 | (not pinned — see audit) | deprecated |
-| v0.2.0-alpha.2 | 0.48.0-rc1 | `0811e7b60460e6b15a31cd3f312b1b5b3c36f8d1aa6dce7a7fd04193e362eace` | current |
+| v0.2.0-alpha.2 | 0.48.0-rc1 | `0811e7b60460e6b15a31cd3f312b1b5b3c36f8d1aa6dce7a7fd04193e362eace` | deprecated |
+| v1.0.0 (`studio_release` in `sdk.lock.json`) | 0.48.0-rc1 | `0811e7b60460e6b15a31cd3f312b1b5b3c36f8d1aa6dce7a7fd04193e362eace` | current |
 | v0.3.0-alpha.x | (TBD) | (TBD) | planned |
+
+The current pin is a prerelease SDK that predates the current
+PipelineK release line. It is the only PipelineK SDK this studio
+supports: a newer PipelineK release is a pin mismatch, not a
+supported combination, until a lockfile bump + verified release
+say otherwise.
 
 The canonical jar is `pipeline-application-0.48.0.jar` in the SDK
 distribution. Compute the SHA with:
@@ -37,7 +44,7 @@ sha256sum ~/.cache/pipelinek-studio/sdk/pipelinek-0.48.0/pipelinek-0.48.0/lib/pi
 
 ```json
 {
-  "studio": "0.2.0-alpha.2",
+  "studio": "1.0.0",
   "pipelinek_runtime": "0.48.0",
   "pipelinek_runtime_digest": "0811e7b6...",
   "pipelinek_runtime_capabilities": ["compile", "eval", "durable", "run-cancel-partial"]
@@ -74,17 +81,21 @@ entry per pinned SDK:
 
 ```json
 {
-  "format_version": 1,
+  "format_version": 3,
   "pinned_sdks": [
     {
-      "version": "0.48.0-rc1",
+      "version": "0.48.0",
+      "releaseTag": "0.48.0-rc1",
       "sha256": "0811e7b60460e6b15a31cd3f312b1b5b3c36f8d1aa6dce7a7fd04193e362eace",
       "status": "current",
-      "studio_release": "v0.2.0-alpha.2"
+      "studio_release": "v1.0.0"
     }
   ]
 }
 ```
+
+(`version` is the jar manifest's `Implementation-Version`; the
+release tag above is the GitHub prerelease that carries it.)
 
 `PipelineKRuntimeProbe.describe()` reads the manifest `Implementation-Version`
 of the discovered SDK jar, computes the SHA-256 of the jar bytes, and

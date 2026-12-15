@@ -44,6 +44,13 @@ container. The "PipelineK Engine" column is the distribution
 Studio runs the user pipeline against; the "PipelineK SDK" is the
 compile-time contract for step plugins.
 
+**Only one PipelineK SDK appears in this matrix:** the prerelease
+pin `0.48.0-rc1`. The current Studio version
+(`gradle.properties:studio.version`) runs against that same pin;
+no row in this matrix claims support for a newer PipelineK
+release, and any combination not listed here is not supported
+(see the Anti-support policy below).
+
 ## Plugin compatibility
 
 Step plugins built against the **same major** SDK version as the

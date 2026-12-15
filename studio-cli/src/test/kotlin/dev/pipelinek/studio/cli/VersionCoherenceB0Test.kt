@@ -148,4 +148,58 @@ class VersionCoherenceB0Test {
             "apps/vscode/package.json version should be '$expected'"
         }
     }
+
+    @Test
+    fun `pipelinek sdk pin agrees across gradle properties catalog and lockfile`() {
+        // The SDK pin has three declarations that must never drift apart:
+        // gradle.properties, the version catalog, and the lockfile release
+        // tag. The compatibility documents are checked against the same
+        // value below, so a pin bump has to move every declaration together.
+        val pin = readProp("pipelinek.version")
+        val catalog = File(repoRoot, "gradle/libs.versions.toml").readText()
+        assert(catalog.contains("pipelinek = \"$pin\"")) {
+            "gradle/libs.versions.toml pipelinek should be '$pin' (gradle.properties:pipelinek.version)"
+        }
+        val lock = File(
+            repoRoot,
+            "studio-infra-sdk/src/main/resources/sdk.lock.json",
+        ).readText()
+        assert(lock.contains("\"releaseTag\": \"$pin\"")) {
+            "sdk.lock.json releaseTag should be '$pin' (gradle.properties:pipelinek.version)"
+        }
+    }
+
+    @Test
+    fun `compatibility documents name the pinned sdk and the studio version`() {
+        // The operator-facing compatibility texts must state the pin that
+        // the lockfile enforces and the studio version the build reports.
+        // A document that names another SDK — or the old alpha studio
+        // version — promises a combination this pin does not support.
+        val pin = readProp("pipelinek.version")
+        val studio = readProp("studio.version")
+        val compat = File(repoRoot, "COMPATIBILITY.md").readText()
+        assert(compat.contains(pin)) {
+            "COMPATIBILITY.md should name the pinned PipelineK SDK '$pin'"
+        }
+        assert(compat.contains("`$studio`")) {
+            "COMPATIBILITY.md should name the studio version '$studio'"
+        }
+        assert(!compat.contains("0.1.0-alpha.1")) {
+            "COMPATIBILITY.md still names the superseded studio version 0.1.0-alpha.1"
+        }
+        val matrix = File(
+            repoRoot,
+            "docs/06-operations/COMPATIBILITY_MATRIX.md",
+        ).readText()
+        assert(matrix.contains(pin)) {
+            "COMPATIBILITY_MATRIX.md should name the pinned PipelineK SDK '$pin'"
+        }
+        val sdkCompat = File(repoRoot, "docs/04-sdk/sdk-compatibility.md").readText()
+        assert(sdkCompat.contains(pin)) {
+            "sdk-compatibility.md should name the pinned PipelineK SDK '$pin'"
+        }
+        assert(sdkCompat.contains("\"studio_release\": \"v$studio\"")) {
+            "sdk-compatibility.md lockfile example should use studio_release 'v$studio'"
+        }
+    }
 }

@@ -45,6 +45,7 @@ curl -s http://127.0.0.1:7777/api/version | jq
 ```
 
 > If `PipelineKRuntimeProbe.describe()` returns `Unavailable`, the backend prints a warning and refuses to admit runs. This is by design — see ADR-006 + D-007. Provide the SDK JAR via `--sdk-classpath=`.
+> The JAR named above is the pinned prerelease `0.48.0-rc1` — the only PipelineK version this Studio supports. Newer PipelineK releases are not supported by this pin; see `COMPATIBILITY.md`.
 
 ## Honest status by S0 DoD
 
