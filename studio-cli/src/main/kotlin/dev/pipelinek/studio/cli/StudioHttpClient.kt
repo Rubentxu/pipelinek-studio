@@ -160,6 +160,23 @@ class StudioHttpClient(baseUrl: String) {
         return "${r.status.value}"
     }
 
+    /**
+     * Requests cancellation through the same POST /runs/{runId}/cancel
+     * route the HTTP and MCP surfaces use, and returns the raw
+     * (status, body) pair so the caller can map the typed outcome —
+     * 200 acknowledged, 409 RUN_TERMINAL, 202 CANCEL_UNKNOWN,
+     * 503 CANCEL_REFUSED — without the client inventing its own
+     * verdict. `expectSuccess` is disabled on this client, so refusal
+     * statuses arrive as values instead of exceptions.
+     */
+    suspend fun cancelRun(runId: String): Pair<Int, String> {
+        val r = client.post("$base/runs/$runId/cancel") {
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        return r.status.value to r.bodyAsText()
+    }
+
     suspend fun listSteps(): List<Map<String, String?>> {
         val r = client.get("$base/steps")
         if (r.status != HttpStatusCode.OK) error("steps request failed: ${r.status} ${r.bodyAsText()}")
