@@ -319,8 +319,8 @@ private fun mainInner(args: Array<String>) {
  * is printed before exiting so the typed `code` stays visible.
  */
 internal fun cancelRunExitCode(httpStatus: Int): Int = when (httpStatus) {
-    200 -> 0
-    409 -> 3
+    io.ktor.http.HttpStatusCode.OK.value -> 0
+    io.ktor.http.HttpStatusCode.Conflict.value -> 3
     else -> 1
 }
 
