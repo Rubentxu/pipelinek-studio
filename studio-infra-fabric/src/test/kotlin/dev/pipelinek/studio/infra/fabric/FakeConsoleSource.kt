@@ -17,9 +17,10 @@ class FakeConsoleSource : ConsoleSource {
             console = io.jenkins.pipelinek.fabric.contracts.model.ConsoleRef("console-1"),
             fromByteOffset = 0L,
             nextByteOffset = 0L,
-            text = "",
+            bytes = ByteArray(0),
             atEndOfStream = true,
         ),
+        complete = true,
     )
     var readThrows: Throwable? = null
     val readCalls: MutableList<ConsoleReadRequest> = mutableListOf()

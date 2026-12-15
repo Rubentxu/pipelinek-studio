@@ -224,6 +224,7 @@ class FabricRunBindingReconcilerAdapter(
 internal fun fabricRunStateToStudio(summary: RunSummary): RunState =
     when (val s = summary.state) {
         is io.jenkins.pipelinek.fabric.contracts.model.RunState.Queued -> RunState.QUEUED
+        is io.jenkins.pipelinek.fabric.contracts.model.RunState.AwaitingCapacity -> RunState.QUEUED
         is io.jenkins.pipelinek.fabric.contracts.model.RunState.Starting -> RunState.STARTING
         is io.jenkins.pipelinek.fabric.contracts.model.RunState.Running -> RunState.RUNNING
         is io.jenkins.pipelinek.fabric.contracts.model.RunState.Waiting -> RunState.RUNNING

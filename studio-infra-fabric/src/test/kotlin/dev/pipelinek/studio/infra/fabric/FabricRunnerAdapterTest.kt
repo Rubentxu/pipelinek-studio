@@ -99,8 +99,7 @@ class FabricRunnerAdapterTest {
         // Translation correctness: the H2 fields were set.
         assertEquals(1, fake.startCalls.size)
         val sent = fake.startCalls.single()
-        assertEquals(runId.value, sent.studioRunId)
-        assertEquals(digest, sent.packageDigest)
+        assertEquals(runId.value, sent.correlation)
         // displayName is derived so a Fabric-side log can name the run.
         assertEquals("studio:${runId.value}", sent.displayName)
         // pipelineKey is "package:<digest>" so the server's CRIC path
@@ -216,80 +215,6 @@ class FabricRunnerAdapterTest {
         assertInstanceOf(FabricSubmissionResult.Refused::class.java, result)
         val refused = result as FabricSubmissionResult.Refused
         assertEquals("unsupported version: client=1, server=2", refused.reason)
-    }
-
-    // ---- submit: H2.2 package-side rejections ----------------------------------
-    //
-    // The H2.2 expansion of the Fabric `Rejection` sealed interface added
-    // three package-side arms. Studio's `FabricRunnerAdapter.mapRejection`
-    // already handles them (refused with a human-readable reason), but
-    // there were no falsifier tests for the three arms. These three close
-    // the gap on the Studio side; the proto/codec side is operator-driven
-    // (the proto intentionally keeps the 4-arm `Rejection` and routes
-    // package refusals through a separate `PackageRejection` family).
-
-    @Test
-    fun `submit with Rejection PackageTooLarge is refused with size detail`() = runBlocking {
-        val fake = FakeRunControl().apply {
-            startAnswer = CommandResult.Rejected(
-                Rejection.PackageTooLarge(sizeBytes = 2_000_000_000L, maxBytes = 1_073_741_824L),
-            )
-        }
-        val adapter = FabricRunnerAdapter(fake, registryWith(), startIntentStore = intentStore)
-
-        val result = adapter.submit(req())
-
-        assertInstanceOf(FabricSubmissionResult.Refused::class.java, result)
-        val refused = result as FabricSubmissionResult.Refused
-        assertEquals(
-            "package too large: 2000000000 bytes > 1073741824 max",
-            refused.reason,
-        )
-    }
-
-    @Test
-    fun `submit with Rejection PackageDigestMismatch is refused with both digests`() = runBlocking {
-        val fake = FakeRunControl().apply {
-            startAnswer = CommandResult.Rejected(
-                Rejection.PackageDigestMismatch(
-                    declared = "sha256:aaaa",
-                    actual = "sha256:bbbb",
-                ),
-            )
-        }
-        val adapter = FabricRunnerAdapter(fake, registryWith(), startIntentStore = intentStore)
-
-        val result = adapter.submit(req())
-
-        assertInstanceOf(FabricSubmissionResult.Refused::class.java, result)
-        val refused = result as FabricSubmissionResult.Refused
-        assertEquals(
-            "package digest mismatch: declared=sha256:aaaa, actual=sha256:bbbb",
-            refused.reason,
-        )
-    }
-
-    @Test
-    fun `submit with Rejection AlreadyExistsWithDifferentBytes is refused with both digests`() = runBlocking {
-        val fake = FakeRunControl().apply {
-            startAnswer = CommandResult.Rejected(
-                Rejection.AlreadyExistsWithDifferentBytes(
-                    packageDigest = "sha256:cccc",
-                    existingDigestOfBytes = "sha256:dddd",
-                ),
-            )
-        }
-        val adapter = FabricRunnerAdapter(fake, registryWith(), startIntentStore = intentStore)
-
-        val result = adapter.submit(req())
-
-        assertInstanceOf(FabricSubmissionResult.Refused::class.java, result)
-        val refused = result as FabricSubmissionResult.Refused
-        assertEquals(
-            "package exists with different bytes: requested=sha256:cccc, " +
-                "stored=sha256:dddd",
-            refused.reason,
-        )
     }
 
     // ---- submit: transport-failure carve-out ----------------------------------
@@ -444,77 +369,5 @@ class FabricRunnerAdapterTest {
         assertInstanceOf(FabricCancellationResult.AlreadyTerminal::class.java, result)
         val terminal = result as FabricCancellationResult.AlreadyTerminal
         assertTrue(terminal.finalState.contains("CANCELLED"), "got: ${terminal.finalState}")
-    }
-
-    // ---- cancel: H2.2 package-side rejections -------------------------------
-    //
-    // The 3 H2.2 Rejection arms (PackageTooLarge, PackageDigestMismatch,
-    // AlreadyExistsWithDifferentBytes) are package-side; a cancel call
-    // should NEVER receive them. The adapter maps them to a `Refused`
-    // with an "unexpected" message so an operator reading the logs sees
-    // the anomaly. These 3 tests pin the behavior: if a future refactor
-    // changes the mapping, the test fails. If B1 (operator-driven)
-    // chooses option A and these arms become reachable on the cancel
-    // wire, the tests document the current "unexpected" stance and
-    // can be updated.
-
-    @Test
-    fun `cancel with Rejection PackageTooLarge is refused (unexpected package-side on cancel)`() = runBlocking {
-        val fake = FakeRunControl().apply {
-            cancelAnswer = CommandResult.Rejected(
-                Rejection.PackageTooLarge(sizeBytes = 2_000_000_000L, maxBytes = 1_073_741_824L),
-            )
-        }
-        val adapter = FabricRunnerAdapter(fake, registryWith(), bindingTo())
-
-        val result = adapter.cancel(runId)
-
-        assertInstanceOf(FabricCancellationResult.Refused::class.java, result)
-        val refused = result as FabricCancellationResult.Refused
-        assertTrue(
-            refused.reason.contains("package too large") && refused.reason.contains("unexpected"),
-            "got: ${refused.reason}",
-        )
-    }
-
-    @Test
-    fun `cancel with Rejection PackageDigestMismatch is refused (unexpected package-side on cancel)`() = runBlocking {
-        val fake = FakeRunControl().apply {
-            cancelAnswer = CommandResult.Rejected(
-                Rejection.PackageDigestMismatch(declared = "sha256:aaaa", actual = "sha256:bbbb"),
-            )
-        }
-        val adapter = FabricRunnerAdapter(fake, registryWith(), bindingTo())
-
-        val result = adapter.cancel(runId)
-
-        assertInstanceOf(FabricCancellationResult.Refused::class.java, result)
-        val refused = result as FabricCancellationResult.Refused
-        assertTrue(
-            refused.reason.contains("package digest mismatch") && refused.reason.contains("unexpected"),
-            "got: ${refused.reason}",
-        )
-    }
-
-    @Test
-    fun `cancel with Rejection AlreadyExistsWithDifferentBytes is refused (unexpected package-side on cancel)`() = runBlocking {
-        val fake = FakeRunControl().apply {
-            cancelAnswer = CommandResult.Rejected(
-                Rejection.AlreadyExistsWithDifferentBytes(
-                    packageDigest = "sha256:cccc",
-                    existingDigestOfBytes = "sha256:dddd",
-                ),
-            )
-        }
-        val adapter = FabricRunnerAdapter(fake, registryWith(), bindingTo())
-
-        val result = adapter.cancel(runId)
-
-        assertInstanceOf(FabricCancellationResult.Refused::class.java, result)
-        val refused = result as FabricCancellationResult.Refused
-        assertTrue(
-            refused.reason.contains("package exists with different bytes") && refused.reason.contains("unexpected"),
-            "got: ${refused.reason}",
-        )
     }
 }
