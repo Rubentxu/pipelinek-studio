@@ -10,13 +10,15 @@ package dev.pipelinek.studio.http
  * not want in a published contract. Routes added in a future S0..S5 increment
  * must be added here too — `/openapi.json` is the contract.
  *
- * R0.6 sync (2026-10-17): this document and `contracts/openapi.yaml` MUST share
- * the same path set. `OpenApiDocPathParityTest` enforces parity on every build
- * so future drift is caught before it ships. Routes from sibling route files
- * (`PluginAdmissionRoutes`, `ScheduleRunRoutes`, `RecoveryRoutes`,
- * `LiveEventRoutes`, `TreeEventRoutes`) are intentionally out of scope here —
- * those route families ship in follow-up commits with their own bounded
- * contracts.
+ * This document and `contracts/openapi.yaml` MUST share the same path set.
+ * `OpenApiDocPathParityTest` enforces parity on every build so future drift
+ * is caught before it ships: every served route must appear here, and every
+ * path here must be served, marked `x-internal`, or marked deprecated.
+ * Route families whose installers `StudioHttpModule` does not call in this
+ * build are present but carry `x-internal: true` at the path-item level, so
+ * SDK generators skip them while the document still covers the full
+ * route-file set. A path whose operations carry `deprecated: true` is never
+ * wired; the parity test asserts that as well.
  *
  * Note on U0..U5 upstream gaps: the doc lists the *exposed* surface; if the
  * underlying port refuses (e.g. SDK output not certified), the response carries
@@ -84,7 +86,31 @@ object OpenApiDoc {
             "/runs/{runId}/diagnostics": { "get": { "summary": "Normalized diagnostics for the run", "responses": { "200": { "description": "diagnostics" }, "503": { "description": "DIAGNOSTICS_UNAVAILABLE" } } } },
             "/runs/{runId}/ir": { "get": { "summary": "IR Explorer (COMPILED/ADMITTED/OBSERVED phases)", "responses": { "200": { "description": "ir" }, "503": { "description": "IR_UNAVAILABLE" } } } },
             "/steps": { "get": { "summary": "Admitted Step plugin catalog (S2)", "responses": { "200": { "description": "catalog" } } } },
-            "/steps/{stepId}": { "get": { "summary": "Describe one step", "responses": { "200": { "description": "step" }, "404": { "description": "STEP_NOT_FOUND" } } } }
+            "/steps/{stepId}": { "get": { "summary": "Describe one step", "responses": { "200": { "description": "step" }, "404": { "description": "STEP_NOT_FOUND" } } } },
+            "/api/plugins": {
+              "x-internal": true,
+              "get": { "summary": "List plugin admission states (installer not called in this build)", "responses": { "200": { "description": "plugins list" }, "501": { "description": "NOT_WIRED — plugin admission is not wired in this build" } } }
+            },
+            "/api/plugins/{jar}": {
+              "x-internal": true,
+              "get": { "summary": "Admission state of one plugin JAR (installer not called in this build)", "parameters": [ { "name": "jar", "in": "path", "required": true, "schema": { "type": "string" } } ], "responses": { "200": { "description": "plugin admission state" }, "400": { "description": "MISSING_JAR" }, "501": { "description": "NOT_WIRED" } } }
+            },
+            "/api/plugins/{jar}/admit": {
+              "x-internal": true,
+              "post": { "summary": "Admit a compatible plugin JAR (installer not called in this build)", "parameters": [ { "name": "jar", "in": "path", "required": true, "schema": { "type": "string" } } ], "requestBody": { "required": true }, "responses": { "200": { "description": "admitted state" }, "400": { "description": "BAD_REQUEST" }, "501": { "description": "NOT_WIRED" } } }
+            },
+            "/api/plugins/{jar}/refuse": {
+              "x-internal": true,
+              "post": { "summary": "Refuse a compatible plugin JAR for this invocation (installer not called in this build)", "parameters": [ { "name": "jar", "in": "path", "required": true, "schema": { "type": "string" } } ], "requestBody": { "required": true }, "responses": { "200": { "description": "refused state" }, "400": { "description": "BAD_REQUEST" }, "501": { "description": "NOT_WIRED" } } }
+            },
+            "/api/plugins/{jar}/revoke": {
+              "x-internal": true,
+              "post": { "summary": "Revoke an admitted plugin JAR (installer not called in this build)", "parameters": [ { "name": "jar", "in": "path", "required": true, "schema": { "type": "string" } } ], "responses": { "200": { "description": "revoked state" }, "400": { "description": "MISSING_JAR" }, "501": { "description": "NOT_WIRED" } } }
+            },
+            "/runs/{studioRunId}/stream": {
+              "x-internal": true,
+              "get": { "summary": "Alternate live-event SSE implementation (installer not called in this build; the served stream is /runs/{runId}/stream)", "parameters": [ { "name": "studioRunId", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "cursor", "in": "query", "schema": { "type": "integer", "format": "int64", "minimum": 0, "default": 0 } } ], "responses": { "200": { "description": "text/event-stream" }, "501": { "description": "NOT_WIRED — live event stream is not wired in this build" } } }
+            }
           }
         }
     """.trimIndent()

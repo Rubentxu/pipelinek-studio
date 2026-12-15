@@ -2,55 +2,59 @@ package dev.pipelinek.studio.http
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * R0.6 sync (2026-10-17): the curated surface in `contracts/openapi.yaml`
- * and the runtime-served surface in `OpenApiDoc.kt` MUST share the same
- * path set. Routes from sibling route files (`PluginAdmissionRoutes`,
- * `ScheduleRunRoutes`, `RecoveryRoutes`, `LiveEventRoutes`,
- * `TreeEventRoutes`) are intentionally out of scope and ship with their
- * own contracts in follow-up commits.
+ * Parity between the served route set, the runtime document
+ * (`OpenApiDoc.current`, served at `GET /openapi.json`), and the curated
+ * `contracts/openapi.yaml`. The served document presents as the contract,
+ * so the three must agree exactly, paths and verbs:
  *
- * The yaml may declare an additional path with `deprecated: true` to mark
- * a never-wired legacy route (currently
- * `/runs/{runId}/operations/{operationId}/output`). The parity check
- * ignores deprecated routes when comparing against OpenApiDoc.kt.
+ * - Served routes (`StudioHttpModule` plus the sibling route files its
+ *   install calls name) must equal the public document paths: not
+ *   `x-internal`, not deprecated. Adding a served route without
+ *   documenting it fails this test, as does documenting a public path
+ *   no installed route file wires.
+ * - Route families in sibling files whose installer `StudioHttpModule`
+ *   does not call in this build must equal the document paths marked
+ *   `x-internal: true`. They remain in the document so the document
+ *   covers the full route-file set, flagged so SDK generators skip them.
+ * - Deprecated document paths must not be wired by any route file.
+ * - Both documents must declare the same path set.
  *
- * This test reads `contracts/openapi.yaml` from the working directory
- * (Gradle runs tests with the project root as cwd). If the build ever
- * moves the contract to a different path, update this test too.
+ * The partitions are derived from the document flags themselves
+ * (`x-internal`, `deprecated`), not from a test-side exception list:
+ * reclassifying a family means editing the document flags, and this
+ * test then holds the family to the matching route set.
  *
- * Path extraction uses a regex over the raw text instead of a YAML parser
- * to avoid pulling in a parser dependency for what is structurally a flat
- * list of `  /path:` lines (YAML's path map keys at indent 2).
+ * The YAML side is read with a regex over the raw text instead of a YAML
+ * parser to avoid pulling in a parser dependency for what is
+ * structurally a flat list of `  /path:` lines. The Kotlin side is
+ * scanned with a brace-aware tokenizer: nested
+ * `route("/prefix") { get("/inner") }` declarations compose to the
+ * contract path, and braces inside string literals (path parameters
+ * such as `{runId}`) never perturb the nesting depth.
  */
 class OpenApiDocPathParityTest {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val deprecatedPaths = setOf(
-        "/runs/{runId}/operations/{operationId}/output",
-    )
-
     @Test
     fun `contracts openapi yaml and OpenApiDoc share the same path set`() {
-        val yamlText = resolveContractsFile().readText()
-        val yamlPaths = extractYamlTopLevelPaths(yamlText) - deprecatedPaths
-        val kotlinPaths = extractOpenApiDocPaths(OpenApiDoc.current) - deprecatedPaths
-
-        val onlyInYaml = yamlPaths - kotlinPaths
-        val onlyInKotlin = kotlinPaths - yamlPaths
+        val yamlPaths = extractYamlTopLevelPaths(resolveContractsFile().readText())
+        val docPaths = docPathsObject().keys
 
         assertEquals(
-            emptySet(), onlyInYaml,
+            emptySet(), yamlPaths - docPaths,
             "openapi.yaml declares paths that OpenApiDoc.kt does not",
         )
         assertEquals(
-            emptySet(), onlyInKotlin,
+            emptySet(), docPaths - yamlPaths,
             "OpenApiDoc.kt declares paths that openapi.yaml does not",
         )
         assertTrue(yamlPaths.isNotEmpty(), "openapi.yaml path set must be non-empty")
@@ -58,12 +62,9 @@ class OpenApiDocPathParityTest {
 
     @Test
     fun `every active path declares at least one HTTP method`() {
-        val kotlinDoc = json.parseToJsonElement(OpenApiDoc.current).jsonObject
-        val paths = kotlinDoc["paths"] as JsonObject
-        for ((path, rawOp) in paths) {
-            if (path in deprecatedPaths) continue
-            val op = rawOp as JsonObject
-            val verbs = op.keys.filter { it in HTTP_VERBS }
+        val deprecated = deprecatedDocPaths()
+        for ((path, verbs) in docRouteMap()) {
+            if (path in deprecated) continue
             assertTrue(
                 verbs.isNotEmpty(),
                 "path $path declares no HTTP method; OpenAPI 3.1 requires at least one of " +
@@ -73,78 +74,77 @@ class OpenApiDocPathParityTest {
     }
 
     @Test
-    fun `deprecated routes in openapi yaml carry the deprecated flag`() {
+    fun `deprecated routes carry the deprecated flag in both documents`() {
+        val deprecated = deprecatedDocPaths()
+        assertTrue(
+            deprecated.isNotEmpty(),
+            "expected at least one deprecated path in OpenApiDoc.kt",
+        )
         val yamlText = resolveContractsFile().readText()
-        val paths = extractYamlTopLevelPaths(yamlText)
-        for (deprecated in deprecatedPaths) {
-            assertTrue(
-                deprecated in paths,
-                "expected $deprecated in openapi.yaml so it can be marked deprecated",
-            )
-            // Regex check that the path's verb block carries `deprecated: true`.
-            // The legacy block is a single GET, so a window check is enough.
-            val block = Regex(
-                """(?ms)^  ${Regex.escape(deprecated)}:\s*\n    get:.*?(?=\n  /|\z)""",
-            ).find(yamlText)?.value
-                ?: error("could not locate the $deprecated block in openapi.yaml")
+        val paths = docPathsObject()
+        for (path in deprecated) {
+            val block = yamlPathBlock(yamlText, path)
             assertTrue(
                 block.contains("deprecated: true"),
-                "path $deprecated block must declare deprecated: true, got:\n$block",
+                "path $path block in openapi.yaml must declare deprecated: true, got:\n$block",
             )
-        }
-    }
-
-    @Test
-    fun `deprecated routes in OpenApiDoc carry the deprecated flag`() {
-        val kotlinDoc = json.parseToJsonElement(OpenApiDoc.current).jsonObject
-        val paths = kotlinDoc["paths"] as JsonObject
-        for (deprecated in deprecatedPaths) {
-            assertTrue(
-                deprecated in paths,
-                "expected $deprecated in OpenApiDoc.kt so SDK generators see the deprecation",
-            )
-            val op = paths.getValue(deprecated)
-            val verbs = op as JsonObject
-            val hasDeprecated = verbs.values.any { verb ->
-                verb is JsonObject && verb["deprecated"] == kotlinx.serialization.json.JsonPrimitive(true)
+            val item = paths.getValue(path) as JsonObject
+            val flaggedInDoc = item.values.any { verb ->
+                verb is JsonObject && verb["deprecated"] == JsonPrimitive(true)
             }
             assertTrue(
-                hasDeprecated,
-                "OpenApiDoc path $deprecated must carry deprecated: true on at least one verb",
+                flaggedInDoc,
+                "OpenApiDoc path $path must carry deprecated: true on at least one verb",
             )
         }
     }
 
-    /**
-     * Catch the contract ↔ implementation drift that D5 / D6 surfaced: the
-     * OpenAPI document promises a path and the SDK exposes a wrapper for it,
-     * but the Ktor routing in `StudioHttpModule` (and its sibling files) may
-     * not actually serve the path. The R0.6.1 cycle found
-     * `/snapshots/{snapshotId}` declared in the contract and the SDK but
-     * missing as a route — a 404 in production. This test enumerates the
-     * live route paths via the brace-aware source scanner over the parent
-     * module + the three sibling files actually installed in production
-     * (`TreeEventRoutes` → `GET /events`, `RecoveryRoutes` →
-     * `POST /api/admin/recovery`, `ScheduleRunRoutes` →
-     * `POST /api/runs/schedule`) and asserts that every active
-     * (non-deprecated) contract path is wired.
-     *
-     * Sibling files whose `install*Routes` function is NOT called from
-     * `StudioHttpModule` (currently `PluginAdmissionRoutes` and
-     * `LiveEventRoutes`) are intentionally out of scope: their routes are
-     * dead code in production, and including them in the wired set would
-     * mask that fact. The D5 carry-forward documents the 3 missing paths
-     * this scan was extended to catch.
-     */
     @Test
-    fun `every active StudioHttpModule path is wired`() {
-        val kotlinDoc = json.parseToJsonElement(OpenApiDoc.current).jsonObject
-        val paths = (kotlinDoc["paths"] as JsonObject) - deprecatedPaths
-        val wiredPaths = discoverWiredPaths()
-        val unwired = paths.keys - wiredPaths
+    fun `served routes match the public document surface`() {
+        val excluded = internalDocPaths() + deprecatedDocPaths()
+        val publicDoc = docRouteMap().filterKeys { it !in excluded }
+        assertEquals(
+            publicDoc, servedRouteMap(),
+            "served routes (StudioHttpModule + installed siblings) and the " +
+                "public OpenApiDoc surface must agree on paths and verbs",
+        )
+    }
+
+    @Test
+    fun `uninstalled route families match the x-internal surface`() {
+        val internal = internalDocPaths()
         assertTrue(
-            unwired.isEmpty(),
-            "OpenAPI declares paths that no installed route file wires: $unwired",
+            internal.intersect(deprecatedDocPaths()).isEmpty(),
+            "a path must not be both x-internal and deprecated: " +
+                internal.intersect(deprecatedDocPaths()),
+        )
+        val internalDoc = docRouteMap().filterKeys { it in internal }
+        assertEquals(
+            internalDoc, uninstalledRouteMap(),
+            "route families whose installer StudioHttpModule does not call " +
+                "and the x-internal OpenApiDoc surface must agree on paths and verbs",
+        )
+    }
+
+    @Test
+    fun `internal paths are marked x-internal in openapi yaml`() {
+        val yamlText = resolveContractsFile().readText()
+        for (path in internalDocPaths()) {
+            val block = yamlPathBlock(yamlText, path)
+            assertTrue(
+                block.contains("x-internal: true"),
+                "path $path block in openapi.yaml must declare x-internal: true, got:\n$block",
+            )
+        }
+    }
+
+    @Test
+    fun `deprecated paths are not wired by any route file`() {
+        val declared = servedRouteMap().keys + uninstalledRouteMap().keys
+        val wired = deprecatedDocPaths().intersect(declared)
+        assertTrue(
+            wired.isEmpty(),
+            "deprecated paths must never be wired, but route files declare: $wired",
         )
     }
 
@@ -155,16 +155,42 @@ class OpenApiDocPathParityTest {
      * the contract ever moves out of the repo root, this resolver will
      * fail loudly rather than silently misreport.
      */
-    private fun resolveContractsFile(): java.io.File {
+    private fun resolveContractsFile(): File {
         val name = "contracts/openapi.yaml"
-        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         while (dir != null) {
-            val candidate = java.io.File(dir, name)
+            val candidate = File(dir, name)
             if (candidate.isFile) return candidate
             dir = dir.parentFile
         }
         error("$name not found walking up from ${System.getProperty("user.dir")}")
     }
+
+    private fun docPathsObject(): JsonObject {
+        val root = json.parseToJsonElement(OpenApiDoc.current).jsonObject
+        return root["paths"] as? JsonObject
+            ?: error("OpenApiDoc.current has no `paths` object")
+    }
+
+    /** Path to declared verbs, straight from the served document. */
+    private fun docRouteMap(): Map<String, Set<String>> =
+        docPathsObject().mapValues { (_, item) ->
+            (item as JsonObject).keys.filter { it in HTTP_VERBS }.toSet()
+        }
+
+    /** Paths whose operations carry `deprecated: true`. */
+    private fun deprecatedDocPaths(): Set<String> =
+        docPathsObject().filter { (_, item) ->
+            (item as JsonObject).values.any { verb ->
+                verb is JsonObject && verb["deprecated"] == JsonPrimitive(true)
+            }
+        }.keys
+
+    /** Paths whose path item carries `x-internal: true`. */
+    private fun internalDocPaths(): Set<String> =
+        docPathsObject().filter { (_, item) ->
+            (item as JsonObject)["x-internal"] == JsonPrimitive(true)
+        }.keys
 
     /**
      * Extract the top-level path keys from an OpenAPI 3.1 YAML document.
@@ -173,8 +199,6 @@ class OpenApiDocPathParityTest {
      * on the key line.
      */
     private fun extractYamlTopLevelPaths(yamlText: String): Set<String> {
-        // Find the `paths:` block and capture lines starting with exactly
-        // two spaces, then a slash, until the next top-level sibling.
         val blockMatch = Regex(
             """(?ms)^paths:\s*\n(.*?)(?=^\S|\z)""",
         ).find(yamlText) ?: error("openapi.yaml has no top-level `paths:` block")
@@ -185,99 +209,157 @@ class OpenApiDocPathParityTest {
             .toSet()
     }
 
+    /** The YAML block under one path key, up to the next path or `components:`. */
+    private fun yamlPathBlock(yamlText: String, path: String): String =
+        Regex("""(?ms)^  ${Regex.escape(path)}:\s*\n(.*?)(?=^  /|\ncomponents:|\z)""")
+            .find(yamlText)?.groupValues?.get(1)
+            ?: error("could not locate the $path block in openapi.yaml")
+
+    private fun httpPackageDir(): File {
+        val dir = File("src/main/kotlin/dev/pipelinek/studio/http")
+        require(dir.isDirectory) {
+            "studio-http source dir not found from ${System.getProperty("user.dir")}"
+        }
+        return dir
+    }
+
+    private fun moduleFile(): File = File(httpPackageDir(), "StudioHttpModule.kt")
+
     /**
-     * Extract path keys from the runtime-served `OpenApiDoc.current` JSON
-     * via kotlinx.serialization (already used by SnapshotRedactionTest and
-     * TreeEventRoutesEvoC0Test). Top-level keys under `paths`.
+     * Sibling files `StudioHttpModule` actually installs, derived from
+     * its own `installXxxRoutes(...)` calls so this list cannot go stale
+     * when a family is wired or unwired.
      */
-    private fun extractOpenApiDocPaths(text: String): Set<String> {
-        val root = json.parseToJsonElement(text).jsonObject
-        val paths = root["paths"] as? JsonObject
-            ?: error("OpenApiDoc.current has no `paths` object")
-        return paths.keys
+    private fun installedSiblingFiles(moduleSource: String): List<File> {
+        val codeOnly = moduleSource.lineSequence()
+            .filter { line ->
+                val trimmed = line.trim()
+                !trimmed.startsWith("//") && !trimmed.startsWith("*")
+            }
+            .joinToString("\n")
+        return Regex("""install(\w+)Routes\s*\(""").findAll(codeOnly)
+            .map { File(httpPackageDir(), "${it.groupValues[1]}Routes.kt") }
+            .toList()
+    }
+
+    private fun siblingRouteFiles(): List<File> =
+        httpPackageDir().listFiles { file -> file.name.endsWith("Routes.kt") }
+            ?.sortedBy { it.name }
+            ?: error("no sibling route files under ${httpPackageDir()}")
+
+    /** Routes served in production: the module plus its installed siblings. */
+    private fun servedRouteMap(): Map<String, Set<String>> {
+        val module = moduleFile()
+        val installed = installedSiblingFiles(module.readText())
+        for (file in installed) {
+            require(file.isFile) { "StudioHttpModule installs ${file.name} but the file is missing" }
+        }
+        return scanFiles(listOf(module) + installed)
+    }
+
+    /** Routes declared by sibling files this build does not install. */
+    private fun uninstalledRouteMap(): Map<String, Set<String>> {
+        val installedNames = installedSiblingFiles(moduleFile().readText())
+            .map { it.name }
+            .toSet()
+        val uninstalled = siblingRouteFiles().filter { it.name !in installedNames }
+        return scanFiles(uninstalled)
+    }
+
+    private fun scanFiles(files: List<File>): Map<String, Set<String>> {
+        val out = mutableMapOf<String, MutableSet<String>>()
+        for (file in files) {
+            for ((path, verbs) in scanKtorDsl(file.readText())) {
+                out.getOrPut(path) { mutableSetOf() } += verbs
+            }
+        }
+        return out
+    }
+
+    /**
+     * Scan one route file for Ktor routing DSL declarations and return
+     * path to verbs. `route("/prefix")` pushes a context that braces
+     * scope; inner verbs compose every enclosing prefix. `sse(...)`
+     * counts as `get`. A verb call only counts when its argument is a
+     * single string literal closed by `)` (or the bare `get {` form),
+     * so lookalike calls such as a JSON builder's `put("k", value)`
+     * never register as routes. Braces inside string literals are
+     * ignored, and raw-string lines are skipped because their braces
+     * are string content, never block structure.
+     */
+    private fun scanKtorDsl(src: String): Map<String, Set<String>> {
+        val dslCall = Regex(
+            """\b(route|get|post|put|delete|patch|sse)(?:\(\s*"([^"]*)"\s*\)|\s*(?=\{))""",
+        )
+        val out = mutableMapOf<String, MutableSet<String>>()
+        val stack = ArrayDeque<Pair<String, Int>>()
+        var depth = 0
+        var pendingRoute: String? = null
+        for (raw in src.lineSequence()) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+            if (trimmed.contains("\"\"\"")) continue
+            val codeOnly = raw.substringBefore("//")
+            val braces = mutableListOf<Pair<Int, Char>>()
+            var inString = false
+            var escaped = false
+            for ((index, ch) in codeOnly.withIndex()) {
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inString = false
+                    }
+                    continue
+                }
+                when (ch) {
+                    '"' -> inString = true
+                    '{', '}' -> braces += index to ch
+                }
+            }
+            val matches = dslCall.findAll(codeOnly).toList()
+            var matchIndex = 0
+            var braceIndex = 0
+            while (matchIndex < matches.size || braceIndex < braces.size) {
+                val nextMatch = matches.getOrNull(matchIndex)?.range?.first ?: Int.MAX_VALUE
+                val nextBrace = braces.getOrNull(braceIndex)?.first ?: Int.MAX_VALUE
+                if (nextMatch < nextBrace) {
+                    val match = matches[matchIndex++]
+                    val verb = match.groupValues[1]
+                    val arg = match.groupValues[2]
+                    if (verb == "route") {
+                        pendingRoute = arg
+                    } else {
+                        val composed = (stack.map { it.first } + arg).joinToString("")
+                        if (composed.isNotEmpty()) {
+                            val method = if (verb == "sse") "get" else verb
+                            out.getOrPut(composed) { mutableSetOf() } += method
+                        }
+                    }
+                } else {
+                    val brace = braces[braceIndex++].second
+                    if (brace == '{') {
+                        depth++
+                        if (pendingRoute != null) {
+                            stack.addLast(pendingRoute to depth)
+                            pendingRoute = null
+                        }
+                    } else {
+                        depth--
+                        while (stack.isNotEmpty() && stack.last().second > depth) {
+                            stack.removeLast()
+                        }
+                    }
+                }
+            }
+            pendingRoute = null
+        }
+        return out
     }
 
     private companion object {
         private val HTTP_VERBS = setOf("get", "post", "put", "delete", "patch", "head", "options")
-    }
-
-    /**
-     * Enumerate the path strings wired by `StudioHttpModule` by scanning its
-     * source for the Ktor DSL verbs and composing nested `route(...)`
-     * contexts. Sibling files are excluded by the test comment above.
-     *
-     * The scanner is brace-aware: every `route("/prefix") { ... }` opens a
-     * context that is prepended to any inner `get/post/...("/inner")`
-     * until the matching `}` closes it. This way a nested declaration like
-     *   route("/experiments/{experimentId}") { get("/snapshots") { ... } }
-     * surfaces as `/experiments/{experimentId}/snapshots`, matching the
-     * contract's literal path. A coarse regex would have produced
-     * `/snapshots` only and falsely reported the parent route as missing.
-     */
-    /**
-     * Union the wired route paths from the parent module + the three
-     * sibling files actually installed in production
-     * (`TreeEventRoutes`, `RecoveryRoutes`, `ScheduleRunRoutes`).
-     * Each scan is brace-aware: nested `route(...)` contexts compose
-     * their inner `get`/`post` paths. A coarse regex would have
-     * reported `/snapshots` for a nested declaration
-     * `route("/experiments/{experimentId}") { get("/snapshots") { ... } }`
-     * and falsely flagged the parent route as missing.
-     */
-    private fun discoverWiredPaths(): Set<String> {
-        val files = listOf(
-            "src/main/kotlin/dev/pipelinek/studio/http/StudioHttpModule.kt",
-            "src/main/kotlin/dev/pipelinek/studio/http/TreeEventRoutes.kt",
-            "src/main/kotlin/dev/pipelinek/studio/http/RecoveryRoutes.kt",
-            "src/main/kotlin/dev/pipelinek/studio/http/ScheduleRunRoutes.kt",
-        )
-        val out = mutableSetOf<String>()
-        for (relPath in files) {
-            val f = java.io.File(relPath)
-            if (!f.isFile) continue // Defensive: a sibling may be added later
-            out += scanKtorDsl(f.readText())
-        }
-        return out
-    }
-
-    private fun scanKtorDsl(src: String): Set<String> {
-        val dslCall = Regex("""\b(route|get|post|put|delete|patch|sse)\(\s*"([^"]+)"""")
-        val out = mutableSetOf<String>()
-        val context = ArrayDeque<String>()
-        var pendingRoute: String? = null
-        for (raw in src.lineSequence()) {
-            val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("//") || line.startsWith("*")) continue
-            // Strip line comments without disturbing a path arg that contains "//".
-            val codeOnly = line.substringBefore("//")
-            for (m in dslCall.findAll(codeOnly)) {
-                val verb = m.groupValues[1]
-                val arg = m.groupValues[2]
-                if (verb == "route") {
-                    pendingRoute = arg
-                } else {
-                    val composed = (context + arg).joinToString("")
-                    out.add(composed)
-                }
-            }
-            // Apply the pending route as a context opener only when the
-            // opening brace for THIS route statement appears on this line.
-            // That avoids mis-classifying a function-body line that happens
-            // to start with `route(`. Nested routes on the same line use
-            // repeated matches; we apply them in source order.
-            val openBraces = codeOnly.count { it == '{' }
-            val closeBraces = codeOnly.count { it == '}' }
-            if (pendingRoute != null && openBraces > 0) {
-                repeat(openBraces) { context.addLast(pendingRoute) }
-                pendingRoute = null
-            }
-            // Close as many contexts as we have `}` on the line; the test
-            // source does not interleave a `}` before its opener, so
-            // popping in reverse is safe.
-            repeat(closeBraces) {
-                if (context.isNotEmpty()) context.removeLast()
-            }
-        }
-        return out
     }
 }
