@@ -58,9 +58,17 @@ class CancelRunEndpointTest {
         val noopRuntime = object : PipelineKRuntimePort {
             override fun describe() = RuntimeDescriptorResult.Unavailable
         }
+        // The cancel wiring builds its dedup-release use case eagerly,
+        // so the wiring needs a DedupKeyPort even though this test
+        // never reaches a dedup release.
+        val noopDedup = object : DedupKeyPort {
+            override suspend fun findByDedupKey(dedupKey: String): DedupedRunSnapshot? = null
+            override suspend fun release(studioRunId: RunId): Boolean = false
+        }
         return {
             dev.pipelinek.studio.application.usecases.Wiring(
                 metadata, runner, noopRead, noopOutput, noopIdem, noopRuntime,
+                dedupKeyPort = noopDedup,
             )
         }
     }
