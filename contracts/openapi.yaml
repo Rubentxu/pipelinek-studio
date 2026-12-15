@@ -29,11 +29,14 @@ info:
     regression test (`OpenApiDocPathParityTest`) asserts the path set
     parity on every build.
 
-    Deferred to follow-up commits: routes from sibling route files
-    (`PluginAdmissionRoutes`, `ScheduleRunRoutes`, `RecoveryRoutes`,
-    `LiveEventRoutes`, `TreeEventRoutes`). Those route families have
-    their own bounded contracts and are added to this document in
-    subsequent commits to keep the diff size auditable.
+    Every route family in `studio-http` is covered by this document.
+    Families whose `install*Routes` function `StudioHttpModule` does not
+    call in this build are present but marked `x-internal: true` at the
+    path-item level, so SDK generators skip them while the document
+    still covers the full route-file set. A regression test
+    (`OpenApiDocPathParityTest`) asserts both directions on every build:
+    adding a served route without documenting it here fails the build,
+    as does documenting a path no route file declares.
 
     Schemas in `components/schemas` are illustrative; the wire DTOs in
     `studio-http/src/main/kotlin/dev/pipelinek/studio/http/Json.kt`
@@ -531,6 +534,103 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/StepContractDto' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/plugins:
+    x-internal: true
+    get:
+      operationId: listPlugins
+      summary: List plugin admission states (installer not called in this build)
+      responses:
+        '200':
+          description: Plugin admission states
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PluginListResponseDto' }
+        '501': { $ref: '#/components/responses/Error' }
+  /api/plugins/{jar}:
+    x-internal: true
+    get:
+      operationId: getPlugin
+      summary: Admission state of one plugin JAR (installer not called in this build)
+      parameters:
+        - { in: path, name: jar, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Plugin admission state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PluginAdmissionStateDto' }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+  /api/plugins/{jar}/admit:
+    x-internal: true
+    post:
+      operationId: admitPlugin
+      summary: Admit a compatible plugin JAR (installer not called in this build)
+      parameters:
+        - { in: path, name: jar, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdmitPluginRequestDto' }
+      responses:
+        '200':
+          description: Admitted state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PluginAdmissionStateDto' }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+  /api/plugins/{jar}/refuse:
+    x-internal: true
+    post:
+      operationId: refusePlugin
+      summary: Refuse a compatible plugin JAR for this invocation (installer not called in this build)
+      parameters:
+        - { in: path, name: jar, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefusePluginRequestDto' }
+      responses:
+        '200':
+          description: Refused state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PluginAdmissionStateDto' }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+  /api/plugins/{jar}/revoke:
+    x-internal: true
+    post:
+      operationId: revokePlugin
+      summary: Revoke an admitted plugin JAR (installer not called in this build)
+      parameters:
+        - { in: path, name: jar, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Revoked state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PluginAdmissionStateDto' }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+  /runs/{studioRunId}/stream:
+    x-internal: true
+    get:
+      operationId: sseLiveRunEvents
+      summary: Alternate live-event SSE implementation (installer not called in this build; the served stream is /runs/{runId}/stream)
+      parameters:
+        - { in: path, name: studioRunId, required: true, schema: { type: string } }
+        - { in: query, name: cursor, required: false, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: text/event-stream of live run events
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '501': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     LocalSession:
@@ -877,3 +977,33 @@ components:
         input_schema_present: { type: boolean }
         output_schema_present: { type: boolean }
         phase: { type: string, enum: [COMPILED, ADMITTED, OBSERVED] }
+    PluginAdmissionStateDto:
+      type: object
+      required: [pluginJar, state]
+      properties:
+        pluginJar: { type: string }
+        state: { type: string, enum: [discovered, compatible, admitted, refused, unavailable] }
+        reason: { type: string }
+        sha256: { type: string }
+        admittedAt: { type: string }
+        sdkVersion: { type: string }
+        vendorMatch: { type: boolean }
+    PluginListResponseDto:
+      type: object
+      required: [plugins]
+      properties:
+        plugins:
+          type: array
+          items: { $ref: '#/components/schemas/PluginAdmissionStateDto' }
+    AdmitPluginRequestDto:
+      type: object
+      required: [admittedBy]
+      additionalProperties: false
+      properties:
+        admittedBy: { type: string }
+    RefusePluginRequestDto:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string }
