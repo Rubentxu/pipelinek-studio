@@ -88,6 +88,9 @@ object GenerateSdk {
         val paths = (doc["paths"] as? JsonObject) ?: JsonObject(emptyMap())
         for ((path, methods) in paths.toSortedMap().entries) {
             val methodsObj = methods.jsonObject
+            // Paths flagged x-internal are documented for coverage but their
+            // installers are not called in this build; the client skips them.
+            if (methodsObj["x-internal"] == JsonPrimitive(true)) continue
             for ((method, op) in methodsObj.toSortedMap().entries) {
                 if (method !in setOf("get", "post")) continue
                 val opObj = op.jsonObject

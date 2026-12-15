@@ -101,6 +101,16 @@ class GenerateSdkTest {
     }
 
     @Test
+    fun `sdk omits x-internal paths`() {
+        // Paths flagged x-internal stay in the served document for coverage
+        // but their installers are not called in this build, so no client
+        // wrapper is emitted for them.
+        assertTrue(!sdk.contains("async getApiPlugins("), "sdk must omit GET /api/plugins")
+        assertTrue(!sdk.contains("async postApiPluginsJarAdmit("), "sdk must omit POST /api/plugins/{jar}/admit")
+        assertTrue(!sdk.contains("async getRunsStudioRunIdStream("), "sdk must omit GET /runs/{studioRunId}/stream")
+    }
+
+    @Test
     fun `request helper honors 202 accepted as a non-throw status`() {
         // Per the Studio contract, 202 is the upstream "unknown" status (not a hard error).
         assertTrue(sdk.contains("res.status !== 202"), "expected 202 to NOT throw in the request helper")
