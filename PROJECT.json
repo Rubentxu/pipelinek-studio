@@ -1,0 +1,27 @@
+{
+  "nombre": "PipelinekStudio",
+  "ruta": "20-kotlin/pipelinek/PipelinekStudio",
+  "bucket": "20-kotlin",
+  "familia": "pipelinek",
+  "tipo": "ci-cd",
+  "lenguaje_principal": "kotlin",
+  "lenguajes": {
+    "kotlin": 355,
+    "markdown": 190,
+    "shell": 72,
+    "typescript": 45,
+    "sql": 7,
+    "javascript": 6
+  },
+  "es_git": true,
+  "git": {
+    "tipo": "repo",
+    "rama": "main",
+    "head": "de058367801fc3a3969f4cbfcb6163385d8b3d56",
+    "remoto": "https://github.com/Rubentxu/pipelinek-studio.git",
+    "ficheros_sin_commitear": 9
+  },
+  "origen": "/var/home/rubentxu/Proyectos/kotlin/PipelinekStudio",
+  "bytes": 645366703,
+  "ficheros": 4018
+}

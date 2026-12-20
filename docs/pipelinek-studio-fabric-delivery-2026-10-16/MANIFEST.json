@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-10-16",
+  "status": "PROPOSED_NOT_EXECUTED",
+  "files": [
+    {
+      "path": "BASELINE_Y_TRAZABILIDAD.md",
+      "bytes": 5982,
+      "sha256": "4daaa75bc041e2166983fc7a4534e75b97e27635c4e14cc3ee1602970052a20e"
+    },
+    {
+      "path": "INTEGRACION.md",
+      "bytes": 3523,
+      "sha256": "3e1fb6dd9e2e03f8531ce241c80173c0b02677f754fabbfd0ac6532f68a3de20"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3529,
+      "sha256": "53056cf217676c0290932f78b036fd1b6c4d9b8a04fa186f36207393fc40b506"
+    },
+    {
+      "path": "overlays/pipelinek-fabric/docs/studio-bridge/ADR-STUDIO-01-content-addressed-admission.md",
+      "bytes": 1412,
+      "sha256": "c9503a3cfddb89a1f8ec14cd3e04c2ede7c1697c84db62437211533dec11173d"
+    },
+    {
+      "path": "overlays/pipelinek-fabric/docs/studio-bridge/ADR-STUDIO-02-idempotent-dispatch-not-only-registry.md",
+      "bytes": 1288,
+      "sha256": "d878f30e85ae82889bf39a615628afb91ec439dd38d59c86290accf2620fa140"
+    },
+    {
+      "path": "overlays/pipelinek-fabric/docs/studio-bridge/ADR-STUDIO-03-projection-and-capability-truth.md",
+      "bytes": 1136,
+      "sha256": "ff9bbeeb12ff39eb2cc3eaf977b2361880095a6854769bbd21ab83c99522a548"
+    },
+    {
+      "path": "overlays/pipelinek-fabric/docs/studio-bridge/FABRIC_NORTHBOUND_STUDIO_SPEC.md",
+      "bytes": 8204,
+      "sha256": "ce072d6bef877546a4385b96dbafa1b8d1bb975ee94753745d4929e41bc4ec3e"
+    },
+    {
+      "path": "overlays/pipelinek-fabric/docs/studio-bridge/FABRIC_STUDIO_EPHEMERAL_CONSUMER_GATES.md",
+      "bytes": 2192,
+      "sha256": "1ac9d0b1949d1590647e398d6978744cd62d1d03a3ee3a68b0052a4b45861985"
+    },
+    {
+      "path": "overlays/pipelinek-fabric/docs/studio-bridge/ROADMAP_STUDIO_CONSUMER_DELTA.md",
+      "bytes": 3464,
+      "sha256": "f6066230c2306b45cb4958421139e2fe71951ceb691811759b2d64b8c80194f1"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/02-specifications/FABRIC_INTEGRATION_SPEC.md",
+      "bytes": 8940,
+      "sha256": "4356e57f9245270d85cda4ad4299351181e2b03396a027c2a2a941b335972c3d"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/03-adrs/ADR-014-fabric-only-execution-gateway.md",
+      "bytes": 2191,
+      "sha256": "a543a801351b59d35fa9d15a182befa2f3ba211d3697f4d37f7f39151782f8e3"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/03-adrs/ADR-015-run-identities-and-unknown-effects.md",
+      "bytes": 1547,
+      "sha256": "40a26bfa3026b836a0b8d817fec3c84916c3f06593befae54f3f51ca6db98be2"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/03-adrs/ADR-016-fabric-observation-and-console.md",
+      "bytes": 1420,
+      "sha256": "ec7d549dcabd07bff423fc53d1bed96d34e8fd7f0dc523bcae81b95cd2bdec0b"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/03-adrs/ADR-017-capability-truth-and-runtime-ownership.md",
+      "bytes": 1073,
+      "sha256": "a9d0df6a24baeae9dee9b2a5169b47bdf3b81381a8d329965b5212efbd23b367"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/03-adrs/ADR-018-delivery-first-ephemeral-acceptance.md",
+      "bytes": 1633,
+      "sha256": "93227bd0c77a8f23c6497a138f53d01769cea3eee41f2dc5f032592fb2e7ca96"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/04-roadmap/FABRIC_EXECUTION_DELTA_2026-10-16.md",
+      "bytes": 8767,
+      "sha256": "b14b97ade9f88d1cb021b7e3547b84a96c68c2d7f2887a3f393ec2fc6129700f"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/05-testing/FABRIC_EPHEMERAL_ACCEPTANCE.md",
+      "bytes": 8272,
+      "sha256": "8b633afe51cadf28829207c0a6f098df0c03756bf24d697144811a373b06e1d2"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/06-operations/FABRIC_PAIR_RELEASE_AND_CLEANUP.md",
+      "bytes": 5102,
+      "sha256": "da5788e9386ad3bac7135c300b7b5879a7c16becd3add9df2c665bd73df1b3ad"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/08-agent/FABRIC_AGENT_TEAMS.md",
+      "bytes": 3696,
+      "sha256": "8f8f92647505e5e73a08c8f4e25347d36b4951cc0cf7024af054b04fd3f41316"
+    },
+    {
+      "path": "overlays/pipelinek-studio/docs/08-agent/FABRIC_INTEGRATION_AGENT_MANDATE.md",
+      "bytes": 6989,
+      "sha256": "2f82fad5e5555e9ac76692d91fe4b04e8e5e09272e4f4aa149007a5c710fe4c6"
+    },
+    {
+      "path": "tools/integrate.py",
+      "bytes": 5612,
+      "sha256": "ccd6e1cb0efd0733b31c31aaf45e954862fce99dedc6044178c2ca61107b89d7"
+    },
+    {
+      "path": "tools/verify-kit.py",
+      "bytes": 794,
+      "sha256": "ca3afa867cec9711494642e6e8d4f178eb6ab7b7bdd98c529b25a3190acb663f"
+    }
+  ]
+}
